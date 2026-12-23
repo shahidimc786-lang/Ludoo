@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile, settings, virtual coins, and cumulative stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "avatarIndex": { "type": "integer", "description": "Selected avatar crest index (0-7)." },
+        "coins": { "type": "integer", "description": "Non-cash virtual reward coins." },
+        "wins": { "type": "integer", "description": "Total matches won." },
+        "losses": { "type": "integer", "description": "Total matches lost." },
+        "matchesPlayed": { "type": "integer", "description": "Total matches completed." },
+        "captures": { "type": "integer", "description": "Total opponent tokens captured." },
+        "sixesRolled": { "type": "integer", "description": "Total sixes rolled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "displayName", "coins", "wins", "losses", "matchesPlayed", "captures", "sixesRolled", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII leaderboard entry for ranked standings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID." },
+        "displayName": { "type": "string", "description": "Public display name." },
+        "avatarIndex": { "type": "integer", "description": "Avatar crest index (0-7)." },
+        "wins": { "type": "integer", "description": "Total wins." },
+        "matchesPlayed": { "type": "integer", "description": "Total matches played." },
+        "coins": { "type": "integer", "description": "Virtual points balance." },
+        "rating": { "type": "integer", "description": "Computed ranking score." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "displayName", "wins", "matchesPlayed", "coins", "rating", "updatedAt"]
+    },
+    "MatchHistoryEntry": {
+      "title": "MatchHistoryEntry",
+      "description": "Completed match record owned by a user.",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["OFFLINE_PVP", "OFFLINE_AI", "OFFLINE_2V2", "ONLINE_1V1", "ONLINE_4P", "ONLINE_2V2", "PRIVATE"] },
+        "result": { "type": "string", "enum": ["WIN", "LOSS", "TEAM_WIN"] },
+        "playerCount": { "type": "integer" },
+        "rank": { "type": "integer" },
+        "captures": { "type": "integer" },
+        "sixesRolled": { "type": "integer" },
+        "coinsDelta": { "type": "integer" },
+        "opponentSummary": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "customModeUsed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "result", "playerCount", "rank", "captures", "sixesRolled", "coinsDelta", "customModeUsed", "createdAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time multiplayer Ludo room state synced via Firestore snapshots.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "mode": { "type": "string", "enum": ["ONE_VS_ONE", "FOUR_PLAYER", "TWO_VS_TWO"] },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "FINISHED"] },
+        "maxPlayers": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "playerNames": { "type": "array" },
+        "playerColors": { "type": "array" },
+        "playerTeams": { "type": "array" },
+        "tokenPositions": { "type": "array" },
+        "currentTurnSlot": { "type": "integer" },
+        "turnPhase": { "type": "string", "enum": ["ROLL", "MOVE"] },
+        "diceValue": { "type": "integer" },
+        "consecutiveSixes": { "type": "integer" },
+        "lastDiceRollId": { "type": "integer" },
+        "recentRolls": { "type": "array" },
+        "lastActionText": { "type": "string" },
+        "winnerSlot": { "type": "integer" },
+        "winnerTeam": { "type": "integer" },
+        "customDiceEnabled": { "type": "boolean" },
+        "forcedNextDice": { "type": "integer" },
+        "fastMode": { "type": "boolean" },
+        "extraTurnOnSix": { "type": "boolean" },
+        "threeSixPenalty": { "type": "boolean" },
+        "safeStarsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "hostUid", "visibility", "mode", "status", "maxPlayers", "memberUids", "playerNames", "playerColors", "playerTeams", "tokenPositions", "currentTurnSlot", "turnPhase", "diceValue", "consecutiveSixes", "lastDiceRollId", "recentRolls", "lastActionText", "winnerSlot", "winnerTeam", "customDiceEnabled", "forcedNextDice", "fastMode", "extraTurnOnSix", "threeSixPenalty", "safeStarsEnabled", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable audit trail of remote admin actions on private matches.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "actionType": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "actionType", "roomCode", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profiles isolated per owner."
+    },
+    "/users/{userId}/matchHistory/{matchId}": {
+      "schema": { "$ref": "MatchHistoryEntry" },
+      "description": "Completed match history scoped per user."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "GameRoom" },
+      "description": "Active public and private multiplayer Ludo rooms."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "AdminAuditLog" },
+      "description": "Immutable log of admin dashboard actions."
+    }
+  }
+}

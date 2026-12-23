@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ludo Crown — Remote Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, collection, doc, onSnapshot, query, orderBy, limit, updateDoc, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "REPLACE_WITH_WEB_API_KEY",
+      authDomain: "gen-lang-client-0448536506.firebaseapp.com",
+      projectId: "gen-lang-client-0448536506"
+    };
+    const app = initializeApp(firebaseConfig);
+    window.LudoFirebase = {
+      auth: getAuth(app),
+      db: getFirestore(app, "ai-studio-android-ludoking-15268607-8457-4e3d-a2ec-57c7c8d4dc8a"),
+      GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
+      collection, doc, onSnapshot, query, orderBy, limit, updateDoc, addDoc, serverTimestamp
+    };
+  </script>
+</head>
+<body class="bg-[#0E0A24] text-[#FFF8E8] min-h-screen font-sans">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function AdminApp() {
+      const [user, setUser] = useState(null);
+      const [rooms, setRooms] = useState([]);
+      const [logs, setLogs] = useState([]);
+      const [selectedCode, setSelectedCode] = useState(null);
+      const [status, setStatus] = useState("");
+
+      useEffect(() => {
+        const timer = setInterval(() => {
+          if (!window.LudoFirebase) return;
+          clearInterval(timer);
+          const fb = window.LudoFirebase;
+          fb.onAuthStateChanged(fb.auth, (u) => setUser(u));
+        }, 120);
+        return () => clearInterval(timer);
+      }, []);
+
+      useEffect(() => {
+        if (!user || !window.LudoFirebase) return;
+        const fb = window.LudoFirebase;
+        const unsubRooms = fb.onSnapshot(fb.collection(fb.db, "rooms"), (snap) => {
+          setRooms(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        }, (e) => setStatus("Rooms error: " + e.message));
+        const unsubLogs = fb.onSnapshot(
+          fb.query(fb.collection(fb.db, "adminAuditLogs"), fb.orderBy("createdAt", "desc"), fb.limit(40)),
+          (snap) => setLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+          (e) => setStatus("Audit error: " + e.message)
+        );
+        return () => { unsubRooms(); unsubLogs(); };
+      }, [user]);
+
+      const logAction = async (actionType, roomCode, details) => {
+        const fb = window.LudoFirebase;
+        await fb.addDoc(fb.collection(fb.db, "adminAuditLogs"), {
+          adminUid: user.uid,
+          adminEmail: user.email,
+          actionType, roomCode, details,
+          createdAt: fb.serverTimestamp()
+        });
+      };
+
+      const toggleCustom = async (room) => {
+        if (room.visibility !== "PRIVATE") return setStatus("Public rooms cannot use custom dice.");
+        const fb = window.LudoFirebase;
+        const next = !room.customDiceEnabled;
+        await fb.updateDoc(fb.doc(fb.db, "rooms", room.roomCode), {
+          customDiceEnabled: next,
+          forcedNextDice: 0,
+          lastActionText: next ? "NOTICE: Custom Dice Mode ENABLED by Admin" : "Fair Random Dice restored",
+          updatedAt: fb.serverTimestamp()
+        });
+        await logAction(next ? "ENABLE_CUSTOM_DICE" : "DISABLE_CUSTOM_DICE", room.roomCode, "Web dashboard toggled custom mode to " + next);
+      };
+
+      const queueDie = async (room, val) => {
+        const fb = window.LudoFirebase;
+        await fb.updateDoc(fb.doc(fb.db, "rooms", room.roomCode), {
+          forcedNextDice: val,
+          lastActionText: val === 0 ? "Next roll reset to random" : "Admin queued next dice value (Custom Mode)",
+          updatedAt: fb.serverTimestamp()
+        });
+        await logAction("SET_FORCED_DICE", room.roomCode, "Web admin queued die=" + val);
+      };
+
+      if (!user) {
+        return (
+          <div className="max-w-md mx-auto p-8 mt-16 bg-[#1B1040] rounded-3xl border border-[#F5C542]/60 text-center shadow-2xl">
+            <h1 className="text-3xl font-bold text-[#FFE082] mb-2">Ludo Crown Admin</h1>
+            <p className="text-sm text-[#C4B9E3] mb-6">Sign in with your verified administrator Google account to monitor live matches and configure disclosed private custom rooms.</p>
+            <button
+              onClick={() => window.LudoFirebase.signInWithPopup(window.LudoFirebase.auth, new window.LudoFirebase.GoogleAuthProvider())}
+              className="w-full py-3 rounded-xl bg-[#F5C542] text-[#0E0A24] font-bold"
+            >
+              Sign in with Google
+            </button>
+          </div>
+        );
+      }
+
+      return (
+        <div className="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1B1040] p-4 rounded-2xl border border-[#4F3B8E]">
+            <div>
+              <h1 className="text-2xl font-bold text-[#FF9F1C]">Ludo Crown — Live Admin Console</h1>
+              <p className="text-xs text-[#C4B9E3]">Signed in as {user.email} • Public matches strictly locked to fair CSPRNG dice</p>
+            </div>
+            <button onClick={() => window.LudoFirebase.signOut(window.LudoFirebase.auth)} className="px-4 py-2 rounded-xl border border-[#FF5C5C] text-[#FF5C5C] text-sm font-semibold">Sign Out</button>
+          </header>
+          {status && <div className="p-3 rounded-xl bg-[#FF9F1C]/20 border border-[#FF9F1C] text-sm">{status}</div>}
+
+          <section className="space-y-3">
+            <h2 className="text-xl font-bold text-[#FFE082]">Active Matches ({rooms.length})</h2>
+            <div className="grid md:grid-cols-2 gap-4">
+              {rooms.map((r) => (
+                <div key={r.roomCode} onClick={() => setSelectedCode(r.roomCode)} className={"p-4 rounded-2xl bg-[#241752] border cursor-pointer " + (r.customDiceEnabled ? "border-[#FF9F1C]" : "border-[#4F3B8E]")}>
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-mono font-bold text-lg text-[#FFE082]">{r.roomCode}</span>
+                    <span className="text-xs px-2 py-1 rounded bg-[#0E0A24] text-[#34D399]">{r.visibility} • {r.status}</span>
+                  </div>
+                  <p className="text-sm">{(r.playerNames || []).join(", ")}</p>
+                  <p className="text-xs text-[#C4B9E3] mt-1">Turn slot: {r.currentTurnSlot} • Last die: {r.diceValue} • Recent: {(r.recentRolls || []).slice(0, 6).join(", ")}</p>
+
+                  {selectedCode === r.roomCode && r.visibility === "PRIVATE" && (
+                    <div className="mt-4 pt-3 border-t border-[#4F3B8E] space-y-3" onClick={(e) => e.stopPropagation()}>
+                      <button onClick={() => toggleCustom(r)} className="w-full py-2 rounded-xl font-bold bg-[#FF9F1C] text-[#0E0A24]">
+                        {r.customDiceEnabled ? "Disable Custom Dice Mode" : "Enable Custom Dice Mode (Disclosed)"}
+                      </button>
+                      {r.customDiceEnabled && (
+                        <div className="grid grid-cols-7 gap-1">
+                          {[1,2,3,4,5,6].map((v) => (
+                            <button key={v} onClick={() => queueDie(r, v)} className={"py-2 rounded-lg font-bold " + (r.forcedNextDice === v ? "bg-[#F5C542] text-[#0E0A24]" : "bg-[#0E0A24] border border-[#FF9F1C]")}>{v}</button>
+                          ))}
+                          <button onClick={() => queueDie(r, 0)} className="py-2 rounded-lg text-xs bg-[#0E0A24] border border-[#4F3B8E]">CLR</button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {selectedCode === r.roomCode && r.visibility === "PUBLIC" && (
+                    <p className="mt-3 text-xs text-[#34D399] font-semibold">Protected: manual dice forbidden on public matchmaking.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-xl font-bold text-[#FFE082]">Immutable Admin Audit Log</h2>
+            <div className="space-y-2">
+              {logs.map((l) => (
+                <div key={l.id} className="p-3 rounded-xl bg-[#1B1040] border border-[#4F3B8E] text-sm">
+                  <div className="flex justify-between"><span className="font-bold text-[#FF9F1C]">{l.actionType}</span><span className="font-mono text-xs text-[#FFE082]">{l.roomCode}</span></div>
+                  <p>{l.details}</p>
+                  <p className="text-xs text-[#C4B9E3]">By {l.adminEmail}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<AdminApp />);
+  </script>
+</body>
+</html>

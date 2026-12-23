@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Crown",
+  "description": "Premium offline and online multiplayer Ludo game with AI, 2v2 teams, private rooms, leaderboard, and live match control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

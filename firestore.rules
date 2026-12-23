@@ -1,0 +1,302 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email == 'SHAHIDIMC786@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('avatarIndex' in data) || (data.avatarIndex is int && data.avatarIndex >= 0 && data.avatarIndex <= 11)) &&
+        data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+        data.wins is int && data.wins >= 0 &&
+        data.losses is int && data.losses >= 0 &&
+        data.matchesPlayed is int && data.matchesPlayed >= 0 &&
+        data.captures is int && data.captures >= 0 &&
+        data.sixesRolled is int && data.sixesRolled >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('avatarIndex' in data) || (data.avatarIndex is int && data.avatarIndex >= 0 && data.avatarIndex <= 11)) &&
+        data.wins is int && data.wins >= 0 &&
+        data.matchesPlayed is int && data.matchesPlayed >= 0 &&
+        data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+        data.rating is int && data.rating >= 0 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchHistory(data) {
+      return data.mode in ['OFFLINE_PVP', 'OFFLINE_AI', 'OFFLINE_2V2', 'ONLINE_1V1', 'ONLINE_4P', 'ONLINE_2V2', 'PRIVATE'] &&
+        data.result in ['WIN', 'LOSS', 'TEAM_WIN'] &&
+        data.playerCount is int && data.playerCount >= 2 && data.playerCount <= 4 &&
+        data.rank is int && data.rank >= 1 && data.rank <= 4 &&
+        data.captures is int && data.captures >= 0 && data.captures <= 200 &&
+        data.sixesRolled is int && data.sixesRolled >= 0 && data.sixesRolled <= 500 &&
+        data.coinsDelta is int && data.coinsDelta >= -100000 && data.coinsDelta <= 100000 &&
+        (!('opponentSummary' in data) || (data.opponentSummary is string && data.opponentSummary.size() <= 160)) &&
+        (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() <= 12)) &&
+        data.customModeUsed is bool &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+        data.roomCode.matches('^[A-Z0-9]+$') &&
+        data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.visibility in ['PUBLIC', 'PRIVATE'] &&
+        data.mode in ['ONE_VS_ONE', 'FOUR_PLAYER', 'TWO_VS_TWO'] &&
+        data.status in ['WAITING', 'PLAYING', 'FINISHED'] &&
+        data.maxPlayers in [2, 4] &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+        data.memberUids[0] is string &&
+        data.playerNames is list && data.playerNames.size() >= 1 && data.playerNames.size() <= 4 &&
+        data.playerNames[0] is string &&
+        data.playerColors is list && data.playerColors.size() >= 1 && data.playerColors.size() <= 4 &&
+        data.playerColors[0] is string &&
+        data.playerTeams is list && data.playerTeams.size() >= 1 && data.playerTeams.size() <= 4 &&
+        data.playerTeams[0] is int &&
+        data.tokenPositions is list && data.tokenPositions.size() == 16 &&
+        data.tokenPositions[0] is int &&
+        data.currentTurnSlot is int && data.currentTurnSlot >= 0 && data.currentTurnSlot <= 3 &&
+        data.turnPhase in ['ROLL', 'MOVE'] &&
+        data.diceValue is int && data.diceValue >= 0 && data.diceValue <= 6 &&
+        data.consecutiveSixes is int && data.consecutiveSixes >= 0 && data.consecutiveSixes <= 3 &&
+        data.lastDiceRollId is int && data.lastDiceRollId >= 0 &&
+        data.recentRolls is list && data.recentRolls.size() <= 12 &&
+        (data.recentRolls.size() == 0 || data.recentRolls[0] is int) &&
+        data.lastActionText is string && data.lastActionText.size() <= 160 &&
+        data.winnerSlot is int && data.winnerSlot >= -1 && data.winnerSlot <= 3 &&
+        data.winnerTeam is int && data.winnerTeam >= -1 && data.winnerTeam <= 1 &&
+        data.customDiceEnabled is bool &&
+        data.forcedNextDice is int && data.forcedNextDice >= 0 && data.forcedNextDice <= 6 &&
+        // Public matchmaking rooms can NEVER enable custom dice or forced values
+        (data.visibility == 'PRIVATE' || (data.customDiceEnabled == false && data.forcedNextDice == 0)) &&
+        data.fastMode is bool &&
+        data.extraTurnOnSix is bool &&
+        data.threeSixPenalty is bool &&
+        data.safeStarsEnabled is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.adminUid is string && data.adminUid == request.auth.uid &&
+        data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 120 &&
+        data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 60 &&
+        data.roomCode is string && data.roomCode.size() <= 16 &&
+        data.details is string && data.details.size() <= 300 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // Admin registry (read-only by admins; provisioned out-of-band)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // Private user profiles (PII / stats isolated per owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'coins', 'wins', 'losses', 'matchesPlayed', 'captures', 'sixesRolled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'avatarIndex', 'coins', 'wins', 'losses', 'matchesPlayed', 'captures', 'sixesRolled', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isValidId(userId) && (isOwner(userId) || isAdmin()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidUserProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarIndex', 'coins', 'wins', 'losses', 'matchesPlayed', 'captures', 'sixesRolled', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User-scoped match history subcollection
+      match /matchHistory/{matchId} {
+        allow get: if isValidId(userId) && isValidId(matchId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(matchId) && isOwner(userId) &&
+          incoming().keys().hasAll(['mode', 'result', 'playerCount', 'rank', 'captures', 'sixesRolled', 'coinsDelta', 'customModeUsed', 'createdAt']) &&
+          incoming().keys().hasOnly(['mode', 'result', 'playerCount', 'rank', 'captures', 'sixesRolled', 'coinsDelta', 'opponentSummary', 'roomCode', 'customModeUsed', 'createdAt']) &&
+          isValidMatchHistory(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    // Public non-PII leaderboard (owner writes own entry; any signed-in user reads)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'wins', 'matchesPlayed', 'coins', 'rating', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'avatarIndex', 'wins', 'matchesPlayed', 'coins', 'rating', 'updatedAt']) &&
+        isValidLeaderboardEntry(incoming());
+      allow update: if isValidId(userId) && (isOwner(userId) || isAdmin()) &&
+        incoming().userId == existing().userId &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarIndex', 'wins', 'matchesPlayed', 'coins', 'rating', 'updatedAt']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Real-time multiplayer rooms (public matchmaking + private code rooms + disclosed admin custom mode)
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn() && (
+        request.auth.uid in existing().memberUids ||
+        existing().visibility == 'PUBLIC' ||
+        existing().status == 'WAITING' ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids ||
+        (resource.data.visibility == 'PUBLIC' && resource.data.status == 'WAITING') ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(roomId) && isSignedIn() &&
+        incoming().hostUid == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().roomCode == roomId &&
+        incoming().status == 'WAITING' &&
+        incoming().customDiceEnabled == false &&
+        incoming().forcedNextDice == 0 &&
+        incoming().keys().hasAll([
+          'roomCode', 'hostUid', 'visibility', 'mode', 'status', 'maxPlayers',
+          'memberUids', 'playerNames', 'playerColors', 'playerTeams', 'tokenPositions',
+          'currentTurnSlot', 'turnPhase', 'diceValue', 'consecutiveSixes', 'lastDiceRollId',
+          'recentRolls', 'lastActionText', 'winnerSlot', 'winnerTeam',
+          'customDiceEnabled', 'forcedNextDice', 'fastMode', 'extraTurnOnSix',
+          'threeSixPenalty', 'safeStarsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'roomCode', 'hostUid', 'visibility', 'mode', 'status', 'maxPlayers',
+          'memberUids', 'playerNames', 'playerColors', 'playerTeams', 'tokenPositions',
+          'currentTurnSlot', 'turnPhase', 'diceValue', 'consecutiveSixes', 'lastDiceRollId',
+          'recentRolls', 'lastActionText', 'winnerSlot', 'winnerTeam',
+          'customDiceEnabled', 'forcedNextDice', 'fastMode', 'extraTurnOnSix',
+          'threeSixPenalty', 'safeStarsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoom(incoming());
+
+      allow update: if isValidId(roomId) && isSignedIn() && isValidRoom(incoming()) && (
+        // Tier 1: Admin override (remote admin dashboard for private custom matches & monitoring)
+        (
+          isAdmin() &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'customDiceEnabled', 'forcedNextDice', 'fastMode', 'extraTurnOnSix',
+            'threeSixPenalty', 'safeStarsEnabled', 'lastActionText', 'status', 'updatedAt'
+          ])
+        ) ||
+        // Tier 2: Action - Join a WAITING room (public or private with room code)
+        (
+          existing().status == 'WAITING' &&
+          !(request.auth.uid in existing().memberUids) &&
+          existing().memberUids.size() < existing().maxPlayers &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().visibility == existing().visibility &&
+          incoming().customDiceEnabled == existing().customDiceEnabled &&
+          incoming().forcedNextDice == existing().forcedNextDice &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'memberUids', 'playerNames', 'playerColors', 'playerTeams', 'status', 'lastActionText', 'updatedAt'
+          ])
+        ) ||
+        // Tier 3: Action - Host starts game or configures non-dice rules while waiting
+        (
+          existing().status == 'WAITING' &&
+          existing().hostUid == request.auth.uid &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().customDiceEnabled == existing().customDiceEnabled &&
+          incoming().forcedNextDice == existing().forcedNextDice &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'fastMode', 'extraTurnOnSix', 'threeSixPenalty', 'safeStarsEnabled', 'lastActionText', 'updatedAt'
+          ])
+        ) ||
+        // Tier 4: Action - Active room member takes a turn (cannot toggle customDiceEnabled or set forcedNextDice > 0)
+        (
+          existing().status == 'PLAYING' &&
+          request.auth.uid in existing().memberUids &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().visibility == existing().visibility &&
+          incoming().customDiceEnabled == existing().customDiceEnabled &&
+          (
+            incoming().forcedNextDice == existing().forcedNextDice ||
+            (existing().forcedNextDice >= 1 && existing().forcedNextDice <= 6 && incoming().forcedNextDice == 0 && incoming().diceValue == existing().forcedNextDice)
+          ) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'tokenPositions', 'currentTurnSlot', 'turnPhase', 'diceValue', 'consecutiveSixes',
+            'lastDiceRollId', 'recentRolls', 'lastActionText', 'status', 'winnerSlot', 'winnerTeam',
+            'forcedNextDice', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(roomId) && (
+        (isSignedIn() && existing().hostUid == request.auth.uid && existing().status == 'WAITING') ||
+        isAdmin()
+      );
+    }
+
+    // Immutable audit trail for admin actions
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() &&
+        incoming().keys().hasAll(['adminUid', 'adminEmail', 'actionType', 'roomCode', 'details', 'createdAt']) &&
+        incoming().keys().hasOnly(['adminUid', 'adminEmail', 'actionType', 'roomCode', 'details', 'createdAt']) &&
+        isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
